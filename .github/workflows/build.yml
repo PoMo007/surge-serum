@@ -1,0 +1,45 @@
+name: "Build Surge XT Serum (Windows)"
+on:
+  workflow_dispatch:
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: "Get my patch file"
+        uses: actions/checkout@v4
+        with:
+          path: mine
+
+      - name: "Download official Surge source and apply patch"
+        run: |
+          git clone --recurse-submodules https://github.com/surge-synthesizer/surge.git surge-src
+          cd surge-src
+          git checkout 93d4e2b
+          git submodule update --init --recursive
+          git apply ../mine/surge-knob.patch
+
+      - name: "Prepare for JUCE"
+        uses: surge-synthesizer/sst-githubactions/prepare-for-juce@main
+        with:
+          os: ${{ runner.os }}
+
+      - name: "Build"
+        run: |
+          cd surge-src
+          cmake -S . -B ./build -A x64 -DCMAKE_BUILD_TYPE=Release
+          cmake --build ./build --config Release --target surge-xt_Standalone surge-xt_VST3 --parallel 4
+
+      - name: "Collect"
+        run: |
+          mkdir -p out
+          find surge-src/build -name "Surge XT Serum.exe" -exec cp {} out/ \;
+          find surge-src/build -name "Surge XT Serum.vst3" -maxdepth 6 -exec cp -r {} out/ \;
+          ls -R out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SurgeXTSerum-Windows
+          path: out
